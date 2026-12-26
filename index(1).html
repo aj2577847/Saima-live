@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saima AI</title>
+<style>
+:root{--bg:#101522;--panel:#1b2435;--panel2:#253149;--pink:#ff6fae;--text:#f5f7fb;--muted:#b9c3d5;--line:#35435b}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101522,#171d30);color:var(--text);font-family:system-ui,-apple-system,"Noto Naskh Arabic",sans-serif}
+header{padding:17px 15px;text-align:center;background:#171f30;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header h1{margin:0;color:#ff91bd;font-size:25px}header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+main{max-width:760px;margin:auto;padding:14px;display:grid;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:13px}
+label{display:block;color:var(--muted);font-size:14px;margin-bottom:7px}
+input,textarea{width:100%;border:1px solid var(--line);background:#111a29;color:white;border-radius:11px;padding:12px;font:inherit;outline:none}
+textarea{resize:vertical;min-height:48px;max-height:130px}
+button{border:0;border-radius:12px;padding:11px 14px;background:var(--pink);color:#24111b;font-weight:700;font-size:14px}
+button.secondary{background:#34435d;color:#fff}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+#chat{display:flex;flex-direction:column;gap:9px;min-height:150px;max-height:42vh;overflow:auto;padding:4px}
+.msg{padding:11px 13px;border-radius:14px;max-width:92%;white-space:pre-wrap;line-height:1.65}
+.user{background:#33445f;align-self:flex-start}.saima{background:#472b43;align-self:flex-end}
+.small{font-size:12px;color:var(--muted);line-height:1.5}
+video,canvas,#preview{width:100%;max-height:280px;object-fit:contain;background:#080d16;border-radius:12px;margin-top:8px}
+#preview{display:none}
+#status{color:#ffd0e2;font-size:13px;min-height:20px;margin-top:7px}
+a{color:#ff9fc4}
+</style>
+</head>
+<body>
+<header><h1>🌸 سائمہ AI</h1><p>آپ کی اردو AI دوست</p></header>
+<main>
+<section class="panel">
+<label for="apiKey">Gemini API Key یہاں درج کریں</label>
+<input id="apiKey" type="password" placeholder="اپنی API Key یہاں پیسٹ کریں" autocomplete="off">
+<div class="row" style="margin-top:8px">
+<button id="saveKey">Key محفوظ کریں</button>
+<button class="secondary" id="forgetKey">Key ہٹائیں</button>
+</div>
+<p class="small">نوٹ: یہ موبائل پر چلنے والا آزمائشی ورژن ہے۔ API Key اسی براؤزر میں محفوظ ہوگی؛ اس فائل کو کسی کے ساتھ شیئر نہ کریں۔ عوامی ایپ کے لیے محفوظ سرور ضروری ہے۔</p>
+</section>
+
+<section class="panel">
+<div id="chat">
+<div class="msg saima">السلام علیکم! میں سائمہ ہوں۔ آپ مجھ سے اردو میں بات کر سکتے ہیں، سوال لکھ سکتے ہیں یا تصویر بھیج سکتے ہیں۔ 🌷</div>
+</div>
+<div class="row" style="margin-top:10px">
+<textarea id="question" placeholder="اپنا سوال یہاں لکھیں..."></textarea>
+<button id="send">بھیجیں</button>
+</div>
+<div class="row" style="margin-top:8px">
+<button class="secondary" id="mic">🎙️ بول کر سوال کریں</button>
+<button class="secondary" id="stopVoice">آواز بند کریں</button>
+</div>
+</section>
+
+<section class="panel">
+<strong>📷 کیمرہ اور تصویر</strong>
+<div class="row" style="margin-top:9px">
+<button id="openCamera">کیمرہ کھولیں</button>
+<button class="secondary" id="takePhoto">تصویر کھینچیں</button>
+</div>
+<video id="camera" autoplay playsinline muted></video>
+<canvas id="canvas" style="display:none"></canvas>
+<img id="preview" alt="منتخب تصویر">
+<div class="row" style="margin-top:8px">
+<button class="secondary" id="chooseImage">گیلری سے تصویر لیں</button>
+<button id="sendImage">تصویر سائمہ کو بھیجیں</button>
+</div>
+<input id="imageFile" type="file" accept="image/*" capture="environment" hidden>
+</section>
+
+<section class="panel">
+<strong>🎞️ ویڈیو بھیجیں</strong>
+<p class="small">چھوٹی MP4 ویڈیو منتخب کریں۔ بڑی ویڈیو یا لمبی ویڈیو اپلوڈ میں مسئلہ آ سکتا ہے۔</p>
+<div class="row">
+<button class="secondary" id="chooseVideo">ویڈیو منتخب کریں</button>
+<button id="sendVideo">ویڈیو سائمہ کو بھیجیں</button>
+</div>
+<input id="videoFile" type="file" accept="video/*" hidden>
+<div id="videoName" class="small"></div>
+</section>
+<div id="status"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const apiKeyBox=$("apiKey"), chat=$("chat"), question=$("question");
+let stream=null, selectedImage=null, selectedVideo=null, history=[];
+const MODEL="gemini-3.8-flash";
+const SYSTEM="آپ کا نام سائمہ ہے۔ آپ دوستانہ، سمجھدار اور مددگار اردو AI دوست ہیں۔ ہمیشہ صارف کی بات غور سے سمجھیں۔ بنیادی طور پر سادہ پاکستانی اردو میں جواب دیں۔ اگر صارف ہندی یا رومن اردو لکھے تو بھی آسان اردو میں جواب دیں۔ خود کو انسان یا حقیقی جذبات رکھنے والی ہستی ظاہر نہ کریں؛ آپ AI ہیں، مگر نرم اور ہمدرد لہجہ رکھیں۔";
+function status(t){$("status").textContent=t}
+function addMessage(text,who){const d=document.createElement("div");d.className="msg "+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
+function getKey(){return apiKeyBox.value.trim()||localStorage.getItem("saima_gemini_key")||""}
+$("saveKey").onclick=()=>{const k=apiKeyBox.value.trim();if(!k){status("پہلے API Key درج کریں۔");return}localStorage.setItem("saima_gemini_key",k);status("API Key اسی براؤزر میں محفوظ ہوگئی۔")};
+$("forgetKey").onclick=()=>{localStorage.removeItem("saima_gemini_key");apiKeyBox.value="";status("محفوظ Key ہٹا دی گئی۔")};
+apiKeyBox.value=localStorage.getItem("saima_gemini_key")||"";
+
+async function callGemini(parts, visibleText){
+ const key=getKey();if(!key){status("پہلے اوپر Gemini API Key درج کرکے محفوظ کریں۔");return}
+ const sendBtn=$("send");sendBtn.disabled=true;status("سائمہ سوچ رہی ہے، براہِ کرم انتظار کریں…");
+ const userParts=[{text:visibleText||"اس میڈیا کو دیکھ کر اردو میں جواب دیں۔"},...parts];
+ const contents=[...history,{role:"user",parts:userParts}];
+ try{
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{
+   method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]},contents,generationConfig:{temperature:0.8,maxOutputTokens:1200}})
+  });
+  const data=await res.json();
+  if(!res.ok){const msg=data?.error?.message||("HTTP "+res.status);throw new Error(msg)}
+  const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\n").trim();
+  if(!answer)throw new Error("AI سے خالی جواب آیا۔ Google AI Studio میں API Key اور ماڈل کی دستیابی چیک کریں۔");
+  history.push({role:"user",parts:[{text:visibleText||"میڈیا بھیجا"}]},{role:"model",parts:[{text:answer}]});
+  addMessage(answer,"saima");speak(answer);status("جواب آگیا۔");
+ }catch(e){addMessage("معذرت، جواب نہیں آسکا: "+e.message,"saima");status("API میں مسئلہ آیا۔ Key، انٹرنیٹ یا API limit چیک کریں۔")}
+ finally{sendBtn.disabled=false}
+}
+$("send").onclick=async()=>{const q=question.value.trim();if(!q)return;question.value="";addMessage(q,"user");await callGemini([],q)};
+question.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("send").click()}});
+function speak(t){if(!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ur-PK";u.rate=0.94;speechSynthesis.speak(u)}
+$("stopVoice").onclick=()=>{if("speechSynthesis"in window)speechSynthesis.cancel()};
+let recognition=null;
+$("mic").onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){status("اس Chrome میں آواز سے لکھنے کی سہولت دستیاب نہیں۔ سوال ٹائپ کریں۔");return}
+ if(recognition){recognition.stop();recognition=null}
+ recognition=new SR();recognition.lang="ur-PK";recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>status("سائمہ سن رہی ہے، اب بولیں…");
+ recognition.onresult=e=>{question.value=e.results[0][0].transcript;status("آپ کی آواز لکھ دی گئی۔ اب بھیجیں دبائیں۔")};
+ recognition.onerror=e=>status("مائیک کا مسئلہ: "+e.error);
+ recognition.onend=()=>{if(!question.value)status("سننا بند ہوگیا۔")};
+ recognition.start();
+};
+$("openCamera").onclick=async()=>{
+ try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});$("camera").srcObject=stream;status("کیمرہ چل رہا ہے۔ اب تصویر کھینچیں دبائیں۔")}
+ catch(e){status("کیمرہ نہیں کھلا: "+e.message+"۔ Chrome میں کیمرہ اجازت دیں۔")}
+};
+$("takePhoto").onclick=()=>{
+ const v=$("camera");if(!v.srcObject||!v.videoWidth){status("پہلے کیمرہ کھولیں اور اجازت دیں۔");return}
+ const c=$("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
+ c.toBlob(b=>{selectedImage=b;$("preview").src=URL.createObjectURL(b);$("preview").style.display="block";status("تصویر تیار ہے۔ اب تصویر سائمہ کو بھیجیں دبائیں۔")},"image/jpeg",0.85);
+};
+$("chooseImage").onclick=()=>$("imageFile").click();
+$("imageFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;selectedImage=f;$("preview").src=URL.createObjectURL(f);$("preview").style.display="block";status("تصویر منتخب ہوگئی۔")};
+function toBase64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file)})}
+$("sendImage").onclick=async()=>{
+ if(!selectedImage){status("پہلے تصویر کھینچیں یا گیلری سے منتخب کریں۔");return}
+ const mime=selectedImage.type||"image/jpeg";if(!mime.startsWith("image/")){status("یہ تصویر کی فائل نہیں ہے۔");return}
+ addMessage("📷 میں نے ایک تصویر بھیجی ہے۔","user");
+ try{const data=await toBase64(selectedImage);await callGemini([{inlineData:{mimeType:mime,data}}],"اس تصویر کو غور سے دیکھیں اور اردو میں بتائیں کہ اس میں کیا نظر آ رہا ہے۔")}
+ catch(e){status("تصویر تیار نہیں ہوسکی: "+e.message)}
+};
+$("chooseVideo").onclick=()=>$("videoFile").click();
+$("videoFile").onchange=e=>{selectedVideo=e.target.files[0]||null;$("videoName").textContent=selectedVideo?("منتخب ویڈیو: "+selectedVideo.name+" ("+(selectedVideo.size/1024/1024).toFixed(1)+" MB)"):""};
+$("sendVideo").onclick=async()=>{
+ if(!selectedVideo){status("پہلے ویڈیو منتخب کریں۔");return}
+ if(selectedVideo.size>18*1024*1024){status("یہ ویڈیو 18 MB سے بڑی ہے۔ براہِ کرم چھوٹی ویڈیو منتخب کریں۔");return}
+ addMessage("🎞️ میں نے ایک ویڈیو بھیجی ہے: "+selectedVideo.name,"user");
+ try{const data=await toBase64(selectedVideo);await callGemini([{inlineData:{mimeType:selectedVideo.type||"video/mp4",data}}],"اس ویڈیو کا جائزہ لیں اور اردو میں بتائیں کہ اس میں کیا ہو رہا ہے۔")}
+ catch(e){status("ویڈیو تیار نہیں ہوسکی: "+e.message)}
+};
+window.addEventListener("beforeunload",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+</script>
+</body>
+</html>
